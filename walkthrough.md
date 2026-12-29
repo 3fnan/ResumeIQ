@@ -17,7 +17,7 @@ All project files have been built inside `c:\Users\AFNAN\Desktop\GoogleBootcamp`
 - **Utilities & Types**:
   - `src/types/index.ts`: TypeScript specifications for API JSON schemas and component props.
   - `src/utils/pdf.ts`: Converts uploaded binary buffers into text utilizing `pdf-parse`.
-  - `src/utils/gemini.ts`: Integrates with the `@google/generative-ai` SDK, feeds strict JSON prompt structures to `gemini-2.5-flash`.
+  - `src/utils/gemini.ts`: Integrates with the `@google/generative-ai` SDK, feeds strict JSON prompt structures to `gemini-3.5-flash-lite`.
 
 - **Next.js Routing & Layouts**:
   - `src/app/api/analyze/route.ts`: API route coordinates file uploads, parsing, and Gemini SDK integration.
