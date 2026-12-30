@@ -39,6 +39,7 @@ export interface ResumeAnalysisResult {
   categorized_skills: Skill[];
   job_match: JobMatchInfo | null;
   interview_prep: InterviewPrepItem[];
+  resume_improvements: ResumeImprovementItem[]; // General rewrites (independent of a job description)
   cover_letter: string; // Tailored cover letter markdown
   resume_summary: string;
   improvement_tips: ImprovementTip[];

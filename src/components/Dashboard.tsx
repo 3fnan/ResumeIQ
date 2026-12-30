@@ -1,789 +1,423 @@
 'use client';
 
 import React, { useState } from 'react';
-import { 
-  Award, Briefcase, CheckCircle2, Clipboard, FileText, 
-  HelpCircle, MessageSquare, AlertTriangle, RefreshCw, 
-  BookOpen, Star, Sparkles, Download, Printer 
+import {
+  Award, BookOpen, Briefcase, CheckCircle2, ChevronDown, FileText, Mail,
+  MessageSquare, PenLine, Printer, RefreshCw, Star, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
-import { ResumeAnalysisResult, InterviewPrepItem, ResumeImprovementItem } from '../types';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/Card';
-import { Button } from './ui/Button';
-import { Progress } from './ui/Progress';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/Tabs';
+import { ResumeAnalysisResult } from '../types';
+import Navbar from './Navbar';
 
 interface DashboardProps {
+  /** What was checked, e.g. the file name. */
+  title: string;
   data: ResumeAnalysisResult;
   onReset: () => void;
 }
 
-export default function Dashboard({ data, onReset }: DashboardProps) {
-  const [copied, setCopied] = useState(false);
-  const [interviewFilter, setInterviewFilter] = useState<'all' | 'technical' | 'hr'>('all');
+const READY_SCORE = 80;
+
+const button =
+  'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-4 text-base font-semibold hover:bg-sky-soft';
+
+const FILTERS = [
+  ['all', 'All'],
+  ['technical', 'Technical'],
+  ['personal', 'HR and behavioral'],
+] as const;
+
+export default function Dashboard({ title, data, onReset }: DashboardProps) {
+  const [tab, setTab] = useState('Overview');
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all');
   const [coverLetterText, setCoverLetterText] = useState(data.cover_letter);
 
-  // Copy cover letter utility
-  const handleCopyCoverLetter = () => {
-    navigator.clipboard.writeText(coverLetterText);
+  const score = data.ats_score;
+  const match = data.job_match;
+  const questions = data.interview_prep;
+  // Job-specific rewrites first: they matter most for this application.
+  const jobRewrites = match?.resume_improvements ?? [];
+  const rewrites = [
+    ...jobRewrites,
+    ...data.resume_improvements.filter((item) => !jobRewrites.some((job) => job.original === item.original)),
+  ];
+
+  const skills: Record<string, string[]> = {};
+  data.categorized_skills.forEach((s) => (skills[s.category] ??= []).push(s.name));
+
+  const tabs = [
+    'Overview', 'ATS insights', 'Skills', ...(match ? ['Job match'] : []), 'Improvements', 'Interview prep', 'Cover letter',
+  ];
+  const stats = [
+    [data.categorized_skills.length, 'Skills found'],
+    [data.grammar_issues.length, 'Grammar issues'],
+    [questions.length, 'Practice questions'],
+    [match ? `${match.match_percentage}%` : 'None', 'Job match'],
+  ];
+
+  const downloadQuestions = () =>
+    downloadText(
+      questions
+        .map(
+          (q, i) =>
+            `${i + 1}. ${q.question}\nSuggested answer: ${q.suggested_answer}\nLikely follow-up: ${q.follow_up_question}\n`
+        )
+        .join('\n'),
+      'interview_questions.txt'
+    );
+
+  // Every section stays in the page so that printing can show them all.
+  // Long cards print as plain blocks: browsers overlap text when they split a grid or flex box across pages.
+  const panel = (name: string) => `${tab === name ? 'grid' : 'hidden'} mt-6 gap-6 print:mt-5 print:gap-5`;
+
+  return (
+    <>
+      <div className="no-print border-b border-line">
+        <div className="mx-auto max-w-[1280px]">
+          <Navbar />
+        </div>
+      </div>
+      <main className="mx-auto min-h-[80vh] max-w-[1280px] px-5 pb-16 pt-10 md:px-10 print:min-h-0 print:max-w-none">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 border-b border-line pb-7 print:pb-4">
+          <div className="min-w-0">
+            <h1 className="text-[2rem] font-bold leading-tight tracking-[-0.03em]">Analysis report</h1>
+            <p className="mt-1 break-words text-[1.0625rem] text-mute">{title}</p>
+          </div>
+          <div className="no-print flex flex-wrap gap-3">
+            <button type="button" onClick={onReset} className={button}>
+              <RefreshCw aria-hidden="true" className="h-[18px] w-[18px]" />
+              Check another resume
+            </button>
+            <button type="button" onClick={() => window.print()} className={`${button} !border-sky !bg-sky text-white hover:!bg-[#163d6b]`}>
+              <Printer aria-hidden="true" className="h-[18px] w-[18px]" />
+              Print or save PDF
+            </button>
+          </div>
+        </div>
+
+        <nav aria-label="Report sections" className="no-print mt-7 flex w-fit max-w-full flex-wrap gap-1 rounded-xl border border-line bg-mist p-1">
+          {tabs.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-current={tab === name ? 'true' : undefined}
+              onClick={() => setTab(name)}
+              className={`min-h-11 cursor-pointer rounded-lg px-3.5 text-base font-medium ${
+                tab === name ? 'bg-white text-ink shadow-sm' : 'text-mute hover:text-ink'
+              }`}
+            >
+              {name}
+            </button>
+          ))}
+        </nav>
+
+        <section aria-label="Overview" className={`${panel('Overview')} md:grid-cols-6 print:grid print:grid-cols-6`}>
+          <Card icon={Award} title="Resume score" className="md:col-span-2 print:col-span-2">
+            <Gauge value={score} unit="/ 100" color={score >= READY_SCORE ? '#2b7a55' : score >= 60 ? '#e09410' : '#a3241b'} />
+            <Verdict>{score >= READY_SCORE ? 'Ready to send' : score >= 60 ? 'Needs some work' : 'Needs a lot of work'}</Verdict>
+          </Card>
+          <Card icon={FileText} title="Summary" className="md:col-span-4 print:col-span-4">
+            <div className="flex h-full flex-col justify-between gap-6">
+              <p className="text-lg leading-relaxed">{data.resume_summary}</p>
+              <dl className="grid grid-cols-2 gap-5 border-t border-line pt-5 sm:grid-cols-4 print:grid-cols-4">
+                {stats.map(([value, label]) => (
+                  <div key={label} className="flex flex-col-reverse">
+                    <dt className="text-[0.9375rem] text-mute">{label}</dt>
+                    <dd className="text-2xl font-bold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </Card>
+          <Card icon={BookOpen} title="Why this score" className="md:col-span-3 print:col-span-3">
+            <p className="whitespace-pre-line leading-relaxed">{data.ats_explanation}</p>
+          </Card>
+          <Card icon={Star} title="Top tips" className="md:col-span-3 print:col-span-3">
+            <dl className="space-y-4">
+              {data.improvement_tips.map((tip, i) => (
+                <div key={i}>
+                  <dt className="font-semibold text-sky">{tip.category}</dt>
+                  <dd className="mt-0.5 leading-normal">{tip.description}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        </section>
+
+        <section aria-label="ATS insights" className={`${panel('ATS insights')} md:grid-cols-6 print:grid print:grid-cols-6`}>
+          <Card icon={CheckCircle2} title="Strengths" tone="good" className="md:col-span-3 print:col-span-3">
+            <Points items={data.strengths} empty="Nothing listed." icon={CheckCircle2} iconClass="text-good" />
+          </Card>
+          <Card icon={TriangleAlert} title="Weaknesses" tone="bad" className="md:col-span-3 print:col-span-3">
+            <Points items={data.weaknesses} empty="Nothing listed." icon={TriangleAlert} iconClass="text-danger" />
+          </Card>
+          <Card title="Missing keywords" className="md:col-span-2 print:col-span-2">
+            <Chips items={data.missing_keywords} empty="None missing." />
+          </Card>
+          <Card title="Grammar" className="md:col-span-2 print:col-span-2">
+            <Points items={data.grammar_issues} empty="No problems found." />
+          </Card>
+          <Card title="Layout" className="md:col-span-2 print:col-span-2">
+            <Points items={data.formatting_suggestions} empty="No changes suggested." />
+          </Card>
+        </section>
+
+        <section aria-label="Skills" className={`${panel('Skills')} print:block`}>
+          <Card icon={Star} title="Skills on your resume">
+            {data.categorized_skills.length === 0 && <p className="text-mute">No skills found.</p>}
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 print:grid-cols-3">
+              {Object.entries(skills).map(([category, names]) => (
+                <div key={category} className="break-inside-avoid rounded-xl border border-line p-5">
+                  <h3 className="mb-3.5 border-b border-line pb-2.5 font-semibold">{category}</h3>
+                  <Chips items={names} empty="" />
+                </div>
+              ))}
+            </div>
+          </Card>
+        </section>
+
+        {match && (
+          <section aria-label="Job match" className={`${panel('Job match')} md:grid-cols-3 print:grid print:grid-cols-3`}>
+            <Card icon={Briefcase} title="Match score">
+              <Gauge value={match.match_percentage} unit="%" color="#1d4d86" />
+              <Verdict>
+                {match.match_percentage >= 80 ? 'Strong match' : match.match_percentage >= 60 ? 'Fair match' : 'Weak match'}
+              </Verdict>
+            </Card>
+            <Card icon={TriangleAlert} title="Missing skills" note="The job asks for these. Add the ones you have.">
+              <Chips items={match.missing_skills} empty="Nothing the job asks for is missing." />
+            </Card>
+            <Card icon={Star} title="Recommended skills" note="These would strengthen your application.">
+              <Chips items={match.recommended_skills} empty="No other suggestions." />
+            </Card>
+          </section>
+        )}
+
+        <section aria-label="Improvements" className={`${panel('Improvements')} print:block`}>
+          <Card
+            long
+            icon={PenLine}
+            title="Rewritten lines"
+            note="AI wrote these. Check every claim, and replace the words in [brackets] with your own facts."
+          >
+            {rewrites.length === 0 && <p className="text-mute">No lines to rewrite.</p>}
+            <div className="space-y-5">
+              {rewrites.map((item, i) => (
+                <article key={i} className="break-inside-avoid rounded-xl border border-line p-5">
+                  <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 print:grid-cols-2">
+                    <div>
+                      <h3 className="text-[0.9375rem] font-semibold text-mute">Original</h3>
+                      <p className="mt-1 leading-relaxed">{item.original}</p>
+                    </div>
+                    <div>
+                      <h3 className="text-[0.9375rem] font-semibold text-good">Improved</h3>
+                      <p className="mt-1 font-medium leading-relaxed">{item.improved}</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-line pt-4">
+                    <p className="flex-[1_1_300px] text-[0.9375rem] leading-normal text-mute">{item.rationale}</p>
+                    <CopyButton text={item.improved} label="Copy line" />
+                  </div>
+                </article>
+              ))}
+            </div>
+          </Card>
+        </section>
+
+        <section aria-label="Interview prep" className={`${panel('Interview prep')} print:block`}>
+          <Card long icon={MessageSquare} title="Practice questions" note="Answer out loud first, then open the question to compare.">
+            <div className="no-print mb-5 flex flex-wrap gap-2">
+              {FILTERS.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={filter === value}
+                  onClick={() => setFilter(value)}
+                  className={filter === value ? `${button} !border-sky !bg-sky text-white` : button}
+                >
+                  {label}
+                </button>
+              ))}
+              <button type="button" onClick={downloadQuestions} className={`${button} md:ml-auto`}>
+                Download questions
+              </button>
+            </div>
+            <ol className="space-y-3">
+              {/* Filtered-out questions stay in the page, so numbers do not change and print shows them all. */}
+              {questions.map((q, i) => (
+                <li
+                  key={i}
+                  className={`break-inside-avoid rounded-xl border border-line print:list-item ${
+                    filter === 'all' || (q.type === 'technical') === (filter === 'technical') ? '' : 'hidden'
+                  }`}
+                >
+                  <details className="group">
+                    <summary className="flex cursor-pointer list-none items-start gap-3 rounded-xl p-4 text-[1.0625rem] font-medium leading-snug hover:bg-mist [&::-webkit-details-marker]:hidden">
+                      <span className="w-6 shrink-0 text-mute">{i + 1}</span>
+                      <span className="flex-1">{q.question}</span>
+                      <ChevronDown aria-hidden="true" className="no-print h-5 w-5 shrink-0 group-open:rotate-180" />
+                    </summary>
+                    <div className="max-w-[48em] space-y-3 pb-5 pl-[52px] pr-5 pt-2 leading-relaxed print:pt-0">
+                      <p className="whitespace-pre-line">{q.suggested_answer}</p>
+                      {q.follow_up_question && (
+                        <p>
+                          <strong className="font-semibold">They may follow up with: </strong>
+                          {q.follow_up_question}
+                        </p>
+                      )}
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </section>
+
+        <section aria-label="Cover letter" className={`${panel('Cover letter')} print:mt-0 print:block print:break-before-page`}>
+          <div className="no-print">
+            <Card icon={Mail} title="Cover letter" note="Check every claim, and fill in anything in [brackets]. You can edit the text here.">
+              <div className="mb-4 flex flex-wrap gap-2">
+                <CopyButton text={coverLetterText} label="Copy letter" />
+                <button type="button" onClick={() => downloadText(coverLetterText, 'cover_letter.txt')} className={button}>
+                  Download letter
+                </button>
+              </div>
+              <textarea
+                aria-label="Cover letter"
+                className="block min-h-[440px] w-full resize-y rounded-xl border border-[#7b9097] bg-white p-5 leading-relaxed [field-sizing:content] md:p-7"
+                value={coverLetterText}
+                onChange={(e) => setCoverLetterText(e.target.value)}
+              />
+            </Card>
+          </div>
+          {/* A textarea prints only its visible rows, so print the full text instead. */}
+          <div className="hidden whitespace-pre-wrap text-base leading-normal print:block">{coverLetterText}</div>
+        </section>
+      </main>
+    </>
+  );
+}
+
+interface CardProps {
+  icon?: LucideIcon;
+  title: string;
+  note?: string;
+  tone?: 'good' | 'bad';
+  /** Too long for one printed page, so it may split. */
+  long?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}
+
+function Card({ icon: Icon, title, note, tone, long, className = '', children }: CardProps) {
+  const header = { good: 'bg-[#e8f4ed] text-good', bad: 'bg-[#fbeceb] text-danger', plain: '' }[tone ?? 'plain'];
+  return (
+    <div className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-white print:block print:overflow-visible ${long ? '' : 'break-inside-avoid'} ${className}`}>
+      <div className={`border-b border-line px-6 py-4 print:px-4 print:py-2.5 ${header}`}>
+        <h2 className="flex items-center gap-2.5 text-xl font-semibold tracking-[-0.015em]">
+          {Icon && <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${tone ? '' : 'text-sky'}`} />}
+          {title}
+        </h2>
+        {note && <p className="no-print mt-1 text-[0.9375rem] text-mute">{note}</p>}
+      </div>
+      <div className="flex-1 p-6 print:p-4">{children}</div>
+    </div>
+  );
+}
+
+function Gauge({ value, unit, color }: { value: number; unit: string; color: string }) {
+  return (
+    <div className="relative mx-auto h-36 w-36">
+      <svg aria-hidden="true" viewBox="0 0 144 144" className="h-full w-full -rotate-90" fill="none" strokeWidth="11">
+        <circle cx="72" cy="72" r="62" stroke="#e3e9eb" />
+        <circle cx="72" cy="72" r="62" stroke={color} strokeLinecap="round" pathLength="100" strokeDasharray={`${value} 100`} />
+      </svg>
+      <p className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-4xl font-bold leading-none">{value}</span>
+        <span className="mt-1 text-[0.9375rem] text-mute">{unit}</span>
+      </p>
+    </div>
+  );
+}
+
+function Verdict({ children }: { children: React.ReactNode }) {
+  return <p className="mx-auto mt-5 w-fit rounded-full border border-line px-4 py-1.5 font-semibold">{children}</p>;
+}
+
+function Chips({ items, empty }: { items: string[]; empty: string }) {
+  if (items.length === 0) return <p className="text-mute">{empty}</p>;
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {items.map((item, i) => (
+        <li key={i} className="rounded-lg border border-line bg-mist px-3 py-1 text-[0.9375rem] font-medium">
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Points({ items, empty, icon: Icon, iconClass }: { items: string[]; empty: string; icon?: LucideIcon; iconClass?: string }) {
+  if (items.length === 0) return <p className="text-mute">{empty}</p>;
+  return (
+    <ul className={`space-y-3 leading-normal ${Icon ? '' : 'list-disc pl-5 marker:text-mute'}`}>
+      {items.map((item, i) =>
+        Icon ? (
+          <li key={i} className="flex items-start gap-3">
+            <Icon aria-hidden="true" className={`mt-1 h-[18px] w-[18px] shrink-0 ${iconClass}`} />
+            {item}
+          </li>
+        ) : (
+          <li key={i}>{item}</li>
+        )
+      )}
+    </ul>
+  );
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Clipboard API unavailable (non-secure context / permission denied)
+      fallbackCopy(text);
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Export cover letter text
-  const downloadCoverLetter = () => {
-    const element = document.createElement("a");
-    const file = new Blob([coverLetterText], {type: 'text/plain'});
-    element.href = URL.createObjectURL(file);
-    element.download = "cover_letter.txt";
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
-  };
-
-  // Export interview prep questions
-  const downloadInterviewPrep = () => {
-    let content = "RESUMEIQ AI - PERSONALIZED INTERVIEW PREPARATION\n\n";
-    data.interview_prep.forEach((item, index) => {
-      content += `Question ${index + 1} [${item.type.toUpperCase()}]: ${item.question}\n`;
-      content += `Suggested Answer: ${item.suggested_answer}\n`;
-      content += `Follow-up Question: ${item.follow_up_question}\n\n`;
-    });
-    
-    const element = document.createElement("a");
-    const file = new Blob([content], {type: 'text/plain'});
-    element.href = URL.createObjectURL(file);
-    element.download = "interview_questions.txt";
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
-  };
-
-  // Print PDF using standard browser printing
-  const handlePrint = () => {
-    window.print();
-  };
-
-  // Filtered Interview Questions
-  const filteredQuestions = data.interview_prep.filter(q => {
-    if (interviewFilter === 'all') return true;
-    if (interviewFilter === 'technical') return q.type === 'technical';
-    return q.type === 'behavioral' || q.type === 'hr';
-  });
-
   return (
-    <div className="container mx-auto px-4 md:px-8 py-10">
-      {/* Dashboard Top Header (Visible in browser, hidden in print) */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8 no-print border-b border-border pb-6">
-        <div>
-          <h1 className="text-3xl font-extrabold text-foreground flex items-center gap-2">
-            Analysis Report <Sparkles className="h-6 w-6 text-primary" />
-          </h1>
-          <p className="text-muted-foreground mt-1.5">
-            Review detailed insights, keywords, skills match, and practice mock questions.
-          </p>
-        </div>
-        <div className="flex items-center space-x-3">
-          <Button variant="outline" onClick={onReset} className="cursor-pointer">
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Analyze Another
-          </Button>
-          <Button variant="primary" onClick={handlePrint} className="cursor-pointer">
-            <Printer className="mr-2 h-4 w-4" />
-            Print Report (PDF)
-          </Button>
-        </div>
-      </div>
-
-      {/* DASHBOARD GRID SYSTEM */}
-      <Tabs defaultValue="overview" className="space-y-6">
-        {/* Navigation list (Hidden in print) */}
-        <div className="no-print overflow-x-auto pb-1.5">
-          <TabsList className="flex min-w-max">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="ats">ATS Insights</TabsTrigger>
-            <TabsTrigger value="skills">Skills Matrix</TabsTrigger>
-            {data.job_match && <TabsTrigger value="match">Job Match</TabsTrigger>}
-            <TabsTrigger value="improvements">Resume Improvements</TabsTrigger>
-            <TabsTrigger value="interview">Interview Prep</TabsTrigger>
-            <TabsTrigger value="letter">Cover Letter</TabsTrigger>
-          </TabsList>
-        </div>
-
-        {/* 1. OVERVIEW TAB */}
-        <TabsContent value="overview">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* ATS Score card */}
-            <Card className="md:col-span-1 border-primary/10">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Award className="h-5 w-5 text-primary" />
-                  ATS Score
-                </CardTitle>
-                <CardDescription>Overall compliance rating</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col items-center justify-center py-6">
-                {/* SVG Radial Progress Gauge */}
-                <div className="relative w-36 h-36 flex items-center justify-center mb-6">
-                  <svg className="w-full h-full transform -rotate-90">
-                    <circle
-                      cx="72"
-                      cy="72"
-                      r="60"
-                      className="stroke-muted"
-                      strokeWidth="10"
-                      fill="transparent"
-                    />
-                    <circle
-                      cx="72"
-                      cy="72"
-                      r="60"
-                      className={`transition-all duration-1000 ease-out ${
-                        data.ats_score >= 80 ? 'stroke-success' : data.ats_score >= 60 ? 'stroke-warning' : 'stroke-danger'
-                      }`}
-                      strokeWidth="10"
-                      fill="transparent"
-                      strokeDasharray={2 * Math.PI * 60}
-                      strokeDashoffset={2 * Math.PI * 60 * (1 - data.ats_score / 100)}
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  <div className="absolute text-center">
-                    <span className="text-4xl font-extrabold text-foreground">{data.ats_score}</span>
-                    <span className="text-sm text-muted-foreground block">/ 100</span>
-                  </div>
-                </div>
-                <div className="text-center w-full">
-                  <span className="text-sm font-semibold inline-block px-3 py-1 rounded-full border bg-secondary mb-3">
-                    {data.ats_score >= 80 ? 'Ready to Apply' : data.ats_score >= 60 ? 'Needs Improvement' : 'High Risk'}
-                  </span>
-                  <p className="text-xs text-muted-foreground leading-relaxed px-4">
-                    Based on keyword density, visual structure, formatting, and grammar flags.
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Resume Summary Card */}
-            <Card className="md:col-span-2 border-primary/10 flex flex-col">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <FileText className="h-5 w-5 text-primary" />
-                  Executive Summary
-                </CardTitle>
-                <CardDescription>AI-generated professional profile overview</CardDescription>
-              </CardHeader>
-              <CardContent className="flex-1 flex flex-col justify-between">
-                <p className="text-foreground/90 text-base leading-relaxed italic bg-secondary/30 p-5 rounded-xl border border-border/50">
-                  "{data.resume_summary}"
-                </p>
-                
-                {/* Stats row */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 border-t border-border pt-6">
-                  <div>
-                    <span className="text-2xl font-bold text-foreground">{data.categorized_skills.length}</span>
-                    <span className="text-xs text-muted-foreground block">Identified Skills</span>
-                  </div>
-                  <div>
-                    <span className="text-2xl font-bold text-foreground">{data.grammar_issues.length}</span>
-                    <span className="text-xs text-muted-foreground block">Grammar Flags</span>
-                  </div>
-                  <div>
-                    <span className="text-2xl font-bold text-foreground">{data.interview_prep.length}</span>
-                    <span className="text-xs text-muted-foreground block">Mock Questions</span>
-                  </div>
-                  <div>
-                    <span className="text-2xl font-bold text-foreground">{data.job_match ? `${data.job_match.match_percentage}%` : 'N/A'}</span>
-                    <span className="text-xs text-muted-foreground block">Job Match Score</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Quick Recommendations & Explanation */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-            <Card className="border-primary/10">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <BookOpen className="h-5 w-5 text-primary" />
-                  ATS Score Analysis
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="prose dark:prose-invert max-w-none text-sm text-foreground/90 leading-relaxed">
-                {data.ats_explanation}
-              </CardContent>
-            </Card>
-
-            <Card className="border-primary/10">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Star className="h-5 w-5 text-primary" />
-                  Key General Action Tips
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-4">
-                  {data.improvement_tips.slice(0, 4).map((tip, idx) => (
-                    <li key={idx} className="flex items-start space-x-3 text-sm">
-                      <div className="bg-primary/10 text-primary px-2.5 py-1 rounded font-semibold text-xs shrink-0 mt-0.5">
-                        {tip.category}
-                      </div>
-                      <p className="text-foreground/90 leading-relaxed">{tip.description}</p>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* 2. ATS INSIGHTS TAB */}
-        <TabsContent value="ats">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Strengths & Weaknesses */}
-            <Card className="border-border">
-              <CardHeader className="bg-success-bg border-b border-border/10">
-                <CardTitle className="text-success text-base flex items-center gap-2">
-                  <CheckCircle2 className="h-5 w-5" />
-                  Strengths
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-6">
-                <ul className="space-y-3.5">
-                  {data.strengths.map((str, idx) => (
-                    <li key={idx} className="flex items-start space-x-2.5 text-sm text-foreground/90 leading-relaxed">
-                      <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />
-                      <span>{str}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border">
-              <CardHeader className="bg-danger-bg border-b border-border/10">
-                <CardTitle className="text-danger text-base flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5" />
-                  Weaknesses
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-6">
-                <ul className="space-y-3.5">
-                  {data.weaknesses.map((weak, idx) => (
-                    <li key={idx} className="flex items-start space-x-2.5 text-sm text-foreground/90 leading-relaxed">
-                      <AlertTriangle className="h-4 w-4 text-danger shrink-0 mt-0.5" />
-                      <span>{weak}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
-            {/* Missing Keywords */}
-            <Card className="border-border md:col-span-1">
-              <CardHeader>
-                <CardTitle className="text-base">Missing Keywords</CardTitle>
-                <CardDescription>Industry buzzwords to incorporate</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  {data.missing_keywords.length > 0 ? (
-                    data.missing_keywords.map((word, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-md border bg-warning-bg border-warning/20 text-warning"
-                      >
-                        {word}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-sm text-muted-foreground">None identified! Excellent coverage.</span>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Grammar & Language Issues */}
-            <Card className="border-border md:col-span-1">
-              <CardHeader>
-                <CardTitle className="text-base">Language & Grammar</CardTitle>
-                <CardDescription>Grammar flags or active voice issues</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-3">
-                  {data.grammar_issues.length > 0 ? (
-                    data.grammar_issues.map((issue, idx) => (
-                      <li key={idx} className="flex items-start space-x-2 text-xs text-foreground/90 leading-relaxed">
-                        <span className="h-1.5 w-1.5 rounded-full bg-accent mt-1.5 shrink-0" />
-                        <span>{issue}</span>
-                      </li>
-                    ))
-                  ) : (
-                    <span className="text-sm text-muted-foreground">No grammar flags found. Clean styling.</span>
-                  )}
-                </ul>
-              </CardContent>
-            </Card>
-
-            {/* Formatting suggestions */}
-            <Card className="border-border md:col-span-1">
-              <CardHeader>
-                <CardTitle className="text-base">Formatting & Layout</CardTitle>
-                <CardDescription>Suggestions to improve structural design</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-3">
-                  {data.formatting_suggestions.length > 0 ? (
-                    data.formatting_suggestions.map((sug, idx) => (
-                      <li key={idx} className="flex items-start space-x-2 text-xs text-foreground/90 leading-relaxed">
-                        <span className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
-                        <span>{sug}</span>
-                      </li>
-                    ))
-                  ) : (
-                    <span className="text-sm text-muted-foreground">Excellent layout formatting!</span>
-                  )}
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* 3. SKILLS MATRIX TAB */}
-        <TabsContent value="skills">
-          <Card className="border-border">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Star className="h-5 w-5 text-primary" />
-                Categorized Skills Matrix
-              </CardTitle>
-              <CardDescription>
-                We found these technical and soft skills parsed from your experience.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {/* Group skills by category */}
-              {(() => {
-                const groups: Record<string, string[]> = {};
-                data.categorized_skills.forEach(s => {
-                  if (!groups[s.category]) {
-                    groups[s.category] = [];
-                  }
-                  groups[s.category].push(s.name);
-                });
-
-                const categories = Object.keys(groups);
-                if (categories.length === 0) {
-                  return <p className="text-muted-foreground text-sm">No skills identified in the resume text.</p>;
-                }
-
-                return (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {categories.map((cat, idx) => (
-                      <div key={idx} className="p-5 rounded-xl border border-border bg-secondary/15 flex flex-col space-y-3.5">
-                        <h4 className="font-bold text-foreground text-sm border-b border-border pb-2 capitalize tracking-wide flex items-center justify-between">
-                          <span>{cat}</span>
-                          <span className="text-xs font-normal text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">
-                            {groups[cat].length}
-                          </span>
-                        </h4>
-                        <div className="flex flex-wrap gap-2">
-                          {groups[cat].map((skillName, sIdx) => (
-                            <span
-                              key={sIdx}
-                              className="px-2.5 py-1 text-xs rounded-md bg-card text-foreground border border-border font-medium shadow-sm"
-                            >
-                              {skillName}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* 4. JOB MATCH TAB (Optional, only visible if job description paste is provided) */}
-        {data.job_match && (
-          <TabsContent value="match">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Match Gauge */}
-              <Card className="md:col-span-1 border-border">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Briefcase className="h-5 w-5 text-primary" />
-                    Match Score
-                  </CardTitle>
-                  <CardDescription>Target job matching analysis</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col items-center justify-center py-6">
-                  <div className="relative w-36 h-36 flex items-center justify-center mb-6">
-                    <svg className="w-full h-full transform -rotate-90">
-                      <circle cx="72" cy="72" r="60" className="stroke-muted" strokeWidth="10" fill="transparent" />
-                      <circle
-                        cx="72"
-                        cy="72"
-                        r="60"
-                        className="stroke-primary transition-all duration-1000 ease-out"
-                        strokeWidth="10"
-                        fill="transparent"
-                        strokeDasharray={2 * Math.PI * 60}
-                        strokeDashoffset={2 * Math.PI * 60 * (1 - data.job_match.match_percentage / 100)}
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                    <div className="absolute text-center">
-                      <span className="text-4xl font-extrabold text-foreground">
-                        {data.job_match.match_percentage}%
-                      </span>
-                    </div>
-                  </div>
-                  <div className="w-full text-center">
-                    <span className="text-sm font-semibold inline-block px-3.5 py-1 rounded-full border bg-secondary mb-3">
-                      {data.job_match.match_percentage >= 80 ? 'Strong Match' : data.job_match.match_percentage >= 60 ? 'Fair Match' : 'Weak Match'}
-                    </span>
-                    <p className="text-xs text-muted-foreground leading-relaxed px-4">
-                      Based on keyword overlap, role alignment, and missing critical skill tags.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Missing Skills vs Recommended Skills */}
-              <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-6">
-                <Card className="border-border">
-                  <CardHeader>
-                    <CardTitle className="text-base text-danger flex items-center gap-2">
-                      <AlertTriangle className="h-4.5 w-4.5" />
-                      Missing Core Skills
-                    </CardTitle>
-                    <CardDescription>Required but missing from resume</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex flex-wrap gap-2">
-                      {data.job_match.missing_skills.length > 0 ? (
-                        data.job_match.missing_skills.map((s, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2.5 py-1 text-xs font-semibold rounded-md border bg-danger-bg border-danger/10 text-danger"
-                          >
-                            {s}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-sm text-muted-foreground">All core skills are satisfied!</span>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card className="border-border">
-                  <CardHeader>
-                    <CardTitle className="text-base text-primary flex items-center gap-2">
-                      <Star className="h-4.5 w-4.5" />
-                      Recommended Skills
-                    </CardTitle>
-                    <CardDescription>To strengthen your application</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex flex-wrap gap-2">
-                      {data.job_match.recommended_skills.length > 0 ? (
-                        data.job_match.recommended_skills.map((s, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2.5 py-1 text-xs font-semibold rounded-md border bg-secondary text-foreground"
-                          >
-                            {s}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-sm text-muted-foreground">None identified.</span>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-
-            {/* Improvements tailored for Job Description */}
-            {data.job_match.resume_improvements.length > 0 && (
-              <Card className="border-border mt-6">
-                <CardHeader>
-                  <CardTitle className="text-base">Role-Specific Enhancements</CardTitle>
-                  <CardDescription>
-                    Rewrite recommendations to optimize matching against this specific Job Description.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-6">
-                    {data.job_match.resume_improvements.map((item, idx) => (
-                      <div key={idx} className="p-5 border border-border bg-secondary/10 rounded-xl space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div className="p-3 bg-card border border-border rounded-lg">
-                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
-                              Original Bullet
-                            </span>
-                            <p className="text-sm text-foreground/80 leading-relaxed italic">"{item.original}"</p>
-                          </div>
-                          <div className="p-3 bg-success-bg/10 border border-success/20 rounded-lg">
-                            <span className="text-xs font-semibold text-success uppercase tracking-wider block mb-1">
-                              Improved Rewrite
-                            </span>
-                            <p className="text-sm text-foreground font-semibold leading-relaxed">"{item.improved}"</p>
-                          </div>
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          <strong className="text-foreground">Recruiter Rationale:</strong> {item.rationale}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </TabsContent>
-        )}
-
-        {/* 5. RESUME IMPROVEMENTS TAB */}
-        <TabsContent value="improvements">
-          <Card className="border-border">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-primary" />
-                Resume Enhancements & Actionable Rewrites
-              </CardTitle>
-              <CardDescription>
-                Replace passive sentences with high-impact action verbs and metric structures.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-6">
-                {/* General rewrites generator (either from job description or standard) */}
-                {data.job_match && data.job_match.resume_improvements.length > 0 ? (
-                  data.job_match.resume_improvements.map((item, idx) => (
-                    <ImprovementBlock key={idx} item={item} index={idx} />
-                  ))
-                ) : (
-                  <div className="space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                      No specific rewrites listed. Here are structural advice categories:
-                    </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {data.improvement_tips.map((tip, idx) => (
-                        <div key={idx} className="p-4 border rounded-xl bg-secondary/20">
-                          <h4 className="font-bold text-sm text-foreground mb-1">{tip.category}</h4>
-                          <p className="text-xs text-muted-foreground leading-relaxed">{tip.description}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* 6. INTERVIEW PREP TAB */}
-        <TabsContent value="interview">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 no-print">
-            <div>
-              <h3 className="text-lg font-bold text-foreground">10 Customized Mock Questions</h3>
-              <p className="text-xs text-muted-foreground">
-                Tailored interview preparation formulated from your resume background.
-              </p>
-            </div>
-            {/* Filter buttons */}
-            <div className="flex bg-secondary p-1 border rounded-lg max-w-max text-xs font-semibold">
-              <button
-                onClick={() => setInterviewFilter('all')}
-                className={`px-3 py-1.5 rounded-md cursor-pointer transition-all duration-200 ${
-                  interviewFilter === 'all' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
-                }`}
-              >
-                All (10)
-              </button>
-              <button
-                onClick={() => setInterviewFilter('technical')}
-                className={`px-3 py-1.5 rounded-md cursor-pointer transition-all duration-200 ${
-                  interviewFilter === 'technical' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
-                }`}
-              >
-                Technical
-              </button>
-              <button
-                onClick={() => setInterviewFilter('hr')}
-                className={`px-3 py-1.5 rounded-md cursor-pointer transition-all duration-200 ${
-                  interviewFilter === 'hr' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
-                }`}
-              >
-                HR & Behavioral
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {filteredQuestions.map((prep, idx) => (
-              <InterviewQuestionCard key={idx} item={prep} index={idx} />
-            ))}
-          </div>
-
-          <div className="flex justify-center mt-6 no-print">
-            <Button variant="outline" onClick={downloadInterviewPrep} className="cursor-pointer">
-              <Download className="mr-2 h-4 w-4" />
-              Download Q&A Guide
-            </Button>
-          </div>
-        </TabsContent>
-
-        {/* 7. COVER LETTER TAB */}
-        <TabsContent value="letter">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-4">
-              <Card className="border-border">
-                <CardHeader className="flex flex-row items-center justify-between no-print border-b border-border/50">
-                  <div>
-                    <CardTitle className="text-base">Tailored Cover Letter</CardTitle>
-                    <CardDescription>Edit & personalize details inline before exporting</CardDescription>
-                  </div>
-                  <div className="flex items-center space-x-2 shrink-0">
-                    <Button variant="outline" size="sm" onClick={handleCopyCoverLetter} className="cursor-pointer">
-                      <Clipboard className="mr-1.5 h-3.5 w-3.5" />
-                      {copied ? 'Copied!' : 'Copy'}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={downloadCoverLetter} className="cursor-pointer">
-                      <Download className="mr-1.5 h-3.5 w-3.5" />
-                      Download
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <textarea
-                    className="w-full min-h-[480px] p-6 text-sm text-foreground bg-transparent font-mono focus:outline-none resize-y border-none"
-                    value={coverLetterText}
-                    onChange={(e) => setCoverLetterText(e.target.value)}
-                  />
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Recruiter guidelines sidebar */}
-            <div className="lg:col-span-1 space-y-6 no-print">
-              <Card className="border-border bg-secondary/20">
-                <CardHeader>
-                  <CardTitle className="text-sm flex items-center gap-1.5">
-                    <MessageSquare className="h-4.5 w-4.5 text-primary" />
-                    Cover Letter Guidelines
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-xs text-muted-foreground leading-relaxed space-y-3.5">
-                  <p>
-                    Your cover letter has been structured to address matching skills, role qualifications,
-                    and experiences extracted from your resume.
-                  </p>
-                  <div className="space-y-2 border-t border-border pt-3">
-                    <span className="font-semibold text-foreground block">Key suggestions:</span>
-                    <ul className="list-disc pl-4 space-y-1">
-                      <li>Verify dates, contact info, and company name references.</li>
-                      <li>Adjust the tone if the company culture is very casual.</li>
-                      <li>Avoid generic buzzwords; highlight concrete outcomes.</li>
-                    </ul>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </TabsContent>
-      </Tabs>
-    </div>
+    <button type="button" onClick={handleCopy} aria-live="polite" className={`${button} no-print`}>
+      {copied ? 'Copied' : label}
+    </button>
   );
 }
 
-// Side-by-side Enhancement Component helper
-function ImprovementBlock({ item, index }: { item: ResumeImprovementItem; index: number }) {
-  return (
-    <div className="p-5 border border-border bg-secondary/10 rounded-xl space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="p-3 bg-card border border-border rounded-lg">
-          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
-            Original Resume Text
-          </span>
-          <p className="text-sm text-foreground/80 leading-relaxed italic">"{item.original}"</p>
-        </div>
-        <div className="p-3 bg-success-bg/15 border border-success/30 rounded-lg">
-          <span className="text-xs font-semibold text-success uppercase tracking-wider block mb-1">
-            Improved Version
-          </span>
-          <p className="text-sm text-foreground font-semibold leading-relaxed">"{item.improved}"</p>
-        </div>
-      </div>
-      <div className="text-xs text-muted-foreground border-t border-border/50 pt-2">
-        <strong className="text-foreground">Coach Explanation:</strong> {item.rationale}
-      </div>
-    </div>
-  );
+// Trigger a client-side download of plain text.
+function downloadText(content: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
-// Expandable Mock Question Card
-function InterviewQuestionCard({ item, index }: { item: InterviewPrepItem; index: number }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <Card className="border border-border/80 transition-all duration-200">
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full p-4 flex items-center justify-between text-left focus:outline-none cursor-pointer"
-      >
-        <div className="flex items-start space-x-3.5">
-          <div className="mt-0.5 shrink-0 bg-primary/10 text-primary p-2 h-9 w-9 rounded-lg flex items-center justify-center font-bold text-xs">
-            Q{index + 1}
-          </div>
-          <div>
-            <h4 className="font-bold text-foreground text-sm leading-snug md:text-base">
-              {item.question}
-            </h4>
-            <div className="flex items-center space-x-2 mt-1.5 text-xs">
-              <span className={`px-2 py-0.5 rounded-full font-semibold border ${
-                item.type === 'technical' 
-                  ? 'bg-primary-hover/5 border-primary/20 text-primary' 
-                  : 'bg-accent/5 border-accent/20 text-accent'
-              } capitalize`}>
-                {item.type}
-              </span>
-            </div>
-          </div>
-        </div>
-        <span className="text-muted-foreground font-bold text-xl ml-4 select-none shrink-0">
-          {open ? '−' : '+'}
-        </span>
-      </button>
-
-      {open && (
-        <CardContent className="border-t border-border bg-secondary/10 p-5 space-y-4 animate-slide-up">
-          <div className="bg-card border border-border p-4.5 rounded-xl">
-            <span className="text-xs font-bold text-success uppercase tracking-wider block mb-1">
-              Suggested Answer Template
-            </span>
-            <p className="text-sm text-foreground/90 leading-relaxed font-sans whitespace-pre-line">
-              {item.suggested_answer}
-            </p>
-          </div>
-          {item.follow_up_question && (
-            <div className="bg-card border border-border/60 p-4.5 rounded-xl">
-              <span className="text-xs font-semibold text-warning uppercase tracking-wider block mb-1 flex items-center gap-1">
-                <HelpCircle className="h-3.5 w-3.5" /> Likely Follow-Up Question
-              </span>
-              <p className="text-sm text-foreground/90 font-medium italic">
-                "{item.follow_up_question}"
-              </p>
-            </div>
-          )}
-        </CardContent>
-      )}
-    </Card>
-  );
+// Fallback for browsers/contexts where navigator.clipboard is unavailable.
+function fallbackCopy(text: string) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+  } finally {
+    ta.remove();
+  }
 }

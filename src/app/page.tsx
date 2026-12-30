@@ -1,28 +1,30 @@
 'use client';
 
-import React, { useState } from 'react';
-import Hero from '@/components/Hero';
+import React, { useEffect, useState } from 'react';
+import Hero, { Features } from '@/components/Hero';
 import ResumeUpload from '@/components/ResumeUpload';
 import Dashboard from '@/components/Dashboard';
+import { SAMPLE_REPORT } from '@/data/sampleReport';
 import { ResumeAnalysisResult } from '@/types';
-import { AlertCircle } from 'lucide-react';
+
+interface Report {
+  title: string;
+  data: ResumeAnalysisResult;
+}
 
 export default function Home() {
-  const [analysisResult, setAnalysisResult] = useState<ResumeAnalysisResult | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleStartClick = () => {
-    const uploadSection = document.getElementById('upload-section');
-    if (uploadSection) {
-      uploadSection.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
+  // The report and the home page replace each other, so start each one at its top.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [report]);
 
   const handleAnalyze = async (file: File, jobDescription: string) => {
     setIsLoading(true);
     setError(null);
-    setAnalysisResult(null);
 
     const formData = new FormData();
     formData.append('file', file);
@@ -37,51 +39,38 @@ export default function Home() {
       });
 
       if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.error || 'Failed to analyze resume. Please try again.');
+        // Error bodies from the host (timeouts, 413s) may be HTML, not JSON.
+        const errData = await response.json().catch(() => null);
+        throw new Error(
+          errData?.error ||
+            (response.status === 504
+              ? 'The analysis took too long. Please try again.'
+              : `Failed to analyze resume (HTTP ${response.status}). Please try again.`)
+        );
       }
 
-      const result: ResumeAnalysisResult = await response.json();
-      setAnalysisResult(result);
-      
-      // Scroll to dashboard top smoothly after state updates
-      setTimeout(() => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 100);
-
-    } catch (err: any) {
+      setReport({ title: file.name, data: await response.json() });
+    } catch (err) {
       console.error('Analysis error:', err);
-      setError(err.message || 'An error occurred while communicating with the AI service.');
+      setError(
+        (err instanceof Error && err.message) ||
+          'An error occurred while communicating with the AI service.'
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleReset = () => {
-    setAnalysisResult(null);
-    setError(null);
-  };
+  if (report) {
+    return <Dashboard title={report.title} data={report.data} onReset={() => setReport(null)} />;
+  }
 
   return (
-    <div className="flex flex-col min-h-screen">
-      {analysisResult ? (
-        <Dashboard data={analysisResult} onReset={handleReset} />
-      ) : (
-        <div className="space-y-4">
-          <Hero onStartClick={handleStartClick} />
-          
-          <div className="container mx-auto px-4 max-w-4xl">
-            {error && (
-              <div className="flex items-center space-x-2.5 p-4 border border-danger/30 bg-danger-bg rounded-xl text-danger text-sm shadow-sm mx-auto">
-                <AlertCircle className="h-5 w-5 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-          </div>
-
-          <ResumeUpload onAnalyze={handleAnalyze} isLoading={isLoading} />
-        </div>
-      )}
-    </div>
+    <main className="p-3">
+      <Hero onShowSample={() => setReport({ title: 'Sample report: Nadia Rahman for Supply Chain Analyst', data: SAMPLE_REPORT })}>
+        <ResumeUpload onAnalyze={handleAnalyze} isLoading={isLoading} error={error} />
+      </Hero>
+      <Features />
+    </main>
   );
 }

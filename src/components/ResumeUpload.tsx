@@ -1,232 +1,122 @@
 'use client';
 
-import React, { useCallback, useState, useEffect } from 'react';
-import { Upload, FileText, X, AlertCircle } from 'lucide-react';
-import { Card, CardContent } from './ui/Card';
-import { Button } from './ui/Button';
+import React, { useState } from 'react';
+import { AlertCircle, FileText, Upload } from 'lucide-react';
 
 interface ResumeUploadProps {
   onAnalyze: (file: File, jobDescription: string) => Promise<void>;
   isLoading: boolean;
+  /** Error from the last analysis, if it failed. */
+  error: string | null;
 }
 
-const LOADING_STEPS = [
-  'Reading PDF bytes...',
-  'Extracting resume text content...',
-  'Interfacing with Google Gemini API...',
-  'Calculating ATS compliance score...',
-  'Analyzing skills gaps against industry requirements...',
-  'Formulating 10 custom interview prep questions...',
-  'Generating personalized cover letter draft...',
-  'Finalizing career recommendations report...',
-];
-
-export default function ResumeUpload({ onAnalyze, isLoading }: ResumeUploadProps) {
+export default function ResumeUpload({ onAnalyze, isLoading, error }: ResumeUploadProps) {
   const [file, setFile] = useState<File | null>(null);
   const [jobDescription, setJobDescription] = useState('');
-  const [isDragActive, setIsDragActive] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loadingStep, setLoadingStep] = useState(0);
+  const [fileError, setFileError] = useState<string | null>(null);
 
-  // Cycle loading messages when analyzing
-  useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isLoading) {
-      setLoadingStep(0);
-      interval = setInterval(() => {
-        setLoadingStep((prev) => (prev + 1) % LOADING_STEPS.length);
-      }, 3500);
-    }
-    return () => clearInterval(interval);
-  }, [isLoading]);
-
-  const handleDrag = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setIsDragActive(true);
-    } else if (e.type === 'dragleave') {
-      setIsDragActive(false);
-    }
-  }, []);
-
-  const processFile = (selectedFile: File) => {
-    setError(null);
-    if (selectedFile.type !== 'application/pdf' && !selectedFile.name.endsWith('.pdf')) {
-      setError('Only PDF files are supported.');
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = e.target.files?.[0];
+    e.target.value = ''; // so picking the same file again still fires a change
+    if (!selected) return;
+    if (selected.type !== 'application/pdf' && !selected.name.toLowerCase().endsWith('.pdf')) {
+      setFileError('That file is not a PDF. Save your resume as a PDF and choose it again.');
       return;
     }
-    // Limit to 5MB
-    if (selectedFile.size > 5 * 1024 * 1024) {
-      setError('File size must be under 5MB.');
+    // Must match MAX_FILE_BYTES in the API route
+    if (selected.size > 4 * 1024 * 1024) {
+      setFileError('That PDF is over 4 MB. Choose a smaller one.');
       return;
     }
-    setFile(selectedFile);
-  };
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragActive(false);
-    
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      processFile(e.dataTransfer.files[0]);
-    }
-  }, []);
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    if (e.target.files && e.target.files[0]) {
-      processFile(e.target.files[0]);
-    }
-  };
-
-  const handleRemoveFile = () => {
-    setFile(null);
-    setError(null);
+    setFileError(null);
+    setFile(selected);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!file) {
-      setError('Please upload your resume to start.');
+      setFileError('Choose your resume first.');
       return;
     }
     onAnalyze(file, jobDescription);
   };
 
+  const message = fileError ?? error;
+  const Icon = file ? FileText : Upload;
+
   return (
-    <div id="upload-section" className="py-12 bg-background scroll-mt-20 no-print">
-      <div className="container mx-auto px-4 md:px-8 max-w-4xl">
-        <div className="text-center mb-10">
-          <h2 className="text-3xl font-bold tracking-tight text-foreground mb-3">
-            Analyze Your Resume
-          </h2>
-          <p className="text-muted-foreground">
-            Upload your resume PDF and optionally paste the target job description to match skills.
-          </p>
+    <div className="mt-8 w-full max-w-[1040px] text-left text-ink">
+      {message && !isLoading && (
+        <p role="alert" className="mb-4 flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-base font-medium text-danger">
+          <AlertCircle aria-hidden="true" className="h-5 w-5 shrink-0" />
+          {message}
+        </p>
+      )}
+
+      {isLoading ? (
+        <div role="status" className="overflow-hidden rounded-3xl bg-white p-7 shadow-sheet ring-[6px] ring-white/20">
+          <p className="text-xl font-semibold tracking-[-0.02em]">Reading your resume</p>
+          <p className="mt-1 text-base text-mute">This can take up to a minute. Keep this page open.</p>
+          <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-sky-soft">
+            <div className="loading-bar h-full w-1/3 rounded-full bg-sun" />
+          </div>
         </div>
-
-        {isLoading ? (
-          <Card className="border-primary/20 bg-secondary/10 shadow-lg">
-            <CardContent className="p-12 flex flex-col items-center justify-center text-center">
-              <div className="relative flex items-center justify-center mb-6">
-                <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-                <FileText className="absolute h-6 w-6 text-primary animate-pulse" />
-              </div>
-              <h3 className="text-xl font-bold text-foreground mb-2">Analyzing Profile</h3>
-              <p className="text-muted-foreground max-w-md text-sm animate-pulse">
-                {LOADING_STEPS[loadingStep]}
-              </p>
-              <div className="w-64 bg-muted h-1.5 rounded-full overflow-hidden mt-6">
-                <div 
-                  className="bg-primary h-full rounded-full transition-all duration-1000 ease-out" 
-                  style={{ width: `${((loadingStep + 1) / LOADING_STEPS.length) * 100}%` }}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {error && (
-              <div className="flex items-center space-x-2.5 p-4 border border-danger/30 bg-danger-bg rounded-lg text-danger text-sm">
-                <AlertCircle className="h-5 w-5 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Resume Upload Drag Zone */}
-              <div className="flex flex-col">
-                <label className="text-sm font-semibold text-foreground mb-2">
-                  Resume PDF <span className="text-accent">*</span>
-                </label>
-                
-                {file ? (
-                  <Card className="flex-1 border-primary/20 bg-primary-hover/5 flex flex-col items-center justify-center p-8 text-center relative min-h-[220px]">
-                    <button
-                      type="button"
-                      onClick={handleRemoveFile}
-                      className="absolute top-3 right-3 p-1.5 rounded-full bg-border/40 hover:bg-border/80 text-foreground transition-all duration-200 cursor-pointer"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                    <div className="bg-primary/10 text-primary p-4 rounded-full mb-4">
-                      <FileText className="h-8 w-8" />
-                    </div>
-                    <span className="font-semibold text-foreground text-sm max-w-[200px] truncate">
-                      {file.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground mt-1.5">
-                      {(file.size / 1024 / 1024).toFixed(2)} MB
-                    </span>
-                  </Card>
-                ) : (
-                  <div
-                    onDragEnter={handleDrag}
-                    onDragOver={handleDrag}
-                    onDragLeave={handleDrag}
-                    onDrop={handleDrop}
-                    className={`flex-1 border-2 border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer min-h-[220px] transition-all duration-200 ${
-                      isDragActive
-                        ? 'border-primary bg-primary-hover/5'
-                        : 'border-border hover:border-primary/50 bg-card hover:bg-secondary/40'
-                    }`}
-                  >
-                    <input
-                      type="file"
-                      id="resume-file-input"
-                      className="hidden"
-                      accept=".pdf"
-                      onChange={handleChange}
-                    />
-                    <label
-                      htmlFor="resume-file-input"
-                      className="w-full h-full flex flex-col items-center justify-center cursor-pointer"
-                    >
-                      <div className="bg-secondary p-4 rounded-full border border-border mb-4 text-muted-foreground">
-                        <Upload className="h-6 w-6" />
-                      </div>
-                      <span className="font-semibold text-foreground text-sm">
-                        Drag and drop resume here
-                      </span>
-                      <span className="text-xs text-muted-foreground mt-2">
-                        or click to select file (PDF only, up to 5MB)
-                      </span>
-                    </label>
-                  </div>
-                )}
-              </div>
-
-              {/* Job Description Field */}
-              <div className="flex flex-col">
-                <label htmlFor="job-description-input" className="text-sm font-semibold text-foreground mb-2 flex justify-between">
-                  <span>Job Description</span>
-                  <span className="text-xs text-muted-foreground font-normal">Optional</span>
-                </label>
-                <textarea
-                  id="job-description-input"
-                  className="flex-1 w-full p-4 rounded-xl border border-border bg-card text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background min-h-[220px] resize-none"
-                  placeholder="Paste the target job description here to analyze matching score, discover missing skills, and generate custom interview questions..."
-                  value={jobDescription}
-                  onChange={(e) => setJobDescription(e.target.value)}
+      ) : (
+        <form onSubmit={handleSubmit} className="rounded-[32px] bg-white p-5 shadow-sheet ring-[6px] ring-white/20 md:p-7">
+          <div className="grid gap-5 md:grid-cols-2 md:gap-6">
+            <div className="flex flex-col">
+              <p className="mb-2.5 text-[17px] font-semibold">Your resume</p>
+              {/* The invisible input covers the whole box, so clicking and dropping both work natively. */}
+              <div className="relative flex min-h-[190px] flex-1 flex-col items-center justify-center gap-4 rounded-[20px] border-2 border-dashed border-[#8fabc8] bg-[#f5f9fc] p-6 text-center hover:border-sky hover:bg-sky-soft has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-sky">
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[18px] bg-sky text-white">
+                  <Icon aria-hidden="true" className="h-6 w-6" />
+                </span>
+                <div className="w-full">
+                  <label htmlFor="resume-file-input" className="block break-words text-lg font-semibold leading-snug">
+                    {file ? file.name : 'Choose your resume'}
+                  </label>
+                  <span id="resume-file-hint" className="mt-1 block text-base text-mute">
+                    {file ? 'Click or drop to use a different file' : 'or drop it here. PDF, up to 4 MB'}
+                  </span>
+                </div>
+                <input
+                  id="resume-file-input"
+                  type="file"
+                  accept=".pdf"
+                  aria-describedby="resume-file-hint"
+                  onChange={handleFile}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 />
               </div>
             </div>
 
-            <div className="flex justify-center pt-2">
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full md:w-auto min-w-[200px]"
-                disabled={!file}
-              >
-                Start Analysis
-              </Button>
+            <div className="flex flex-col">
+              <label htmlFor="job-description-input" className="mb-2.5 text-[17px] font-semibold">
+                Job description <span className="font-normal text-mute">(optional)</span>
+              </label>
+              <textarea
+                id="job-description-input"
+                placeholder="Paste the posting to see how well you match and which skills are missing"
+                value={jobDescription}
+                onChange={(e) => setJobDescription(e.target.value)}
+                className="block min-h-[190px] w-full flex-1 resize-none rounded-[20px] border border-[#7b9097] bg-white p-5 text-[17px] leading-normal placeholder:text-mute placeholder:opacity-100"
+              />
             </div>
-          </form>
-        )}
-      </div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+            <p className="flex-[1_1_300px] text-[15px] leading-normal text-mute">
+              Your resume and job description are sent to Google Gemini for analysis. ResumeIQ does not save them.
+            </p>
+            <button
+              type="submit"
+              className="min-h-14 w-full cursor-pointer rounded-2xl bg-sun px-8 text-lg font-semibold shadow-button hover:bg-[#ffc05f] md:w-auto"
+            >
+              Check my resume
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

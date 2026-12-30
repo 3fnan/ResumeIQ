@@ -10,7 +10,9 @@ export async function extractTextFromPdf(buffer: Buffer): Promise<string> {
     });
 
     try {
-        const result = await parser.getText();
+        const result = await parser.getText({
+            pageJoiner: "", // the default "-- 1 of 1 --" markers make blank PDFs look non-empty
+        });
         return result.text ?? "";
     } finally {
         await parser.destroy();

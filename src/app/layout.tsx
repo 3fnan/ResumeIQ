@@ -1,17 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Host_Grotesk } from 'next/font/google';
 import './globals.css';
-import Navbar from '@/components/Navbar';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
-});
-
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
-});
+const host = Host_Grotesk({ variable: '--font-host', subsets: ['latin'] });
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -19,18 +10,11 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'ResumeIQ AI - AI-Powered Resume Analyzer & Interview Prep',
+  title: 'ResumeIQ: check your resume before you send it',
   description:
-    'ResumeIQ is a premium, Google Gemini-powered resume analysis and mock interview preparation platform. Analyze your ATS score, discover missing keywords, practice tailored Q&As, and generate high-impact cover letters.',
-  keywords: [
-    'Resume Analyzer',
-    'AI Resume Review',
-    'ATS Score Checker',
-    'Interview Prep AI',
-    'Cover Letter Generator',
-    'Career Coach AI',
-  ],
-  authors: [{ name: 'ResumeIQ Team' }],
+    'Upload your resume to see its score, stronger wording for weak lines, the skills a job asks for that you left out, practice interview questions and a cover letter draft.',
+  keywords: ['resume checker', 'resume score', 'ATS check', 'interview practice', 'cover letter'],
+  authors: [{ name: 'Afnan Abdul Rahiman' }],
 };
 
 export default function RootLayout({
@@ -39,17 +23,23 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-background text-foreground transition-colors duration-200">
-        <Navbar />
-        <main className="flex-1">{children}</main>
-
-        {/* Footer (Visible in browser, hidden in print) */}
-        <footer className="py-8 border-t border-border bg-secondary/20 text-center text-xs text-muted-foreground no-print mt-auto">
-          <div className="container mx-auto px-4">
-            <p className="mb-2">© {new Date().getFullYear()} ResumeIQ AI. All rights reserved.</p>
-            <p>Built by Afnan Abdul Rahiman</p>
-          </div>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={`${host.variable} antialiased`}
+    >
+      <body className="bg-white font-sans text-ink">
+        {children}
+        <footer className="no-print flex flex-wrap justify-between gap-x-6 gap-y-1 px-8 pb-8 pt-4 text-base text-mute">
+          <p>ResumeIQ. Built by Afnan Abdul Rahiman.</p>
+          <a
+            href="https://github.com/3fnan"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sky underline underline-offset-4 hover:text-ink"
+          >
+            GitHub: @3fnan
+          </a>
         </footer>
       </body>
     </html>
